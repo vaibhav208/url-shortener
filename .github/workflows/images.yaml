@@ -27,7 +27,7 @@ jobs:
       - name: Update dev in the configuration repository
         uses: actions/checkout@v4
         with:
-          repository: ${{ github.repository_owner }}/url-shortener-config
+          repository: ${{ github.repository_owner }}/ArgoCD-Url-Shortner
           token: ${{ secrets.CONFIG_REPO_TOKEN }}
           path: config
       - working-directory: config

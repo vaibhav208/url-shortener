@@ -26,3 +26,5 @@ The sibling config repository deploys this working tree to kind. The manual
 ARM64 workflow is staged for future hosted use. It publishes images and writes
 dev configuration only when manually dispatched on GitHub. It needs a
 CONFIG_REPO_TOKEN secret and registry access. Local testing requires neither.
+
+[Kubernetes deployment and Argo CD learning guide](https://github.com/vaibhav208/ArgoCD-Url-Shortner)

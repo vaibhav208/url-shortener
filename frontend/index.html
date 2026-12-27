@@ -5,62 +5,169 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>URL Shortener</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
-    input { width: 70%; padding: .5rem; }
-    button { padding: .5rem 1rem; }
-    li { margin: .75rem 0; overflow-wrap: anywhere; }
+    :root {
+      --bg: #f4f5fb; --card: #fff; --text: #1c1e2b; --muted: #676b80;
+      --line: #e2e4ee; --accent: #5146e5; --accent-soft: #eeecfd; --bad: #c0362c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #11121a; --card: #1b1d29; --text: #ecedf5; --muted: #9a9fb8;
+        --line: #2c2f40; --accent: #8b82ff; --accent-soft: #29264a; --bad: #ff8a80;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 3rem 1rem; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    main { max-width: 40rem; margin: 0 auto; }
+    h1 { margin: 0 0 .25rem; font-size: 2rem; text-align: center; }
+    .subtitle { margin: 0 0 2rem; color: var(--muted); text-align: center; }
+    .card {
+      background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+      padding: 1.25rem; box-shadow: 0 6px 24px rgba(20, 20, 50, .06);
+    }
+    form { display: flex; gap: .5rem; flex-wrap: wrap; }
+    input {
+      flex: 1 1 16rem; padding: .75rem 1rem; font-size: 1rem; color: inherit;
+      background: transparent; border: 1px solid var(--line); border-radius: 10px;
+    }
+    button {
+      cursor: pointer; border: 0; border-radius: 10px; padding: .75rem 1.25rem;
+      font-size: 1rem; font-weight: 600; background: var(--accent); color: #fff;
+    }
+    button:disabled { opacity: .6; cursor: progress; }
+    button.small {
+      padding: .35rem .7rem; font-size: .8rem;
+      background: var(--accent-soft); color: var(--accent);
+    }
+    input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    #error { color: var(--bad); margin: .75rem 0 0; }
+    #error:empty { display: none; }
+    h2 { font-size: 1rem; color: var(--muted); margin: 2rem 0 .75rem; }
+    ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+    li .title { margin: 0 0 .35rem; font-weight: 600; overflow-wrap: anywhere; }
+    li a { color: var(--accent); overflow-wrap: anywhere; }
+    li .long { margin: .25rem 0 .75rem; font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+    .count { font-size: .85rem; color: var(--muted); }
+    .empty { color: var(--muted); text-align: center; }
   </style>
 </head>
 <body>
-  <h1>URL Shortener</h1>
-  <form id="form">
-    <input id="url" type="url" placeholder="https://example.com" required>
-    <button>Shorten</button>
-  </form>
-  <p id="error"></p>
-  <ul id="links"></ul>
-  <button id="refresh">Refresh counts</button>
+  <main>
+    <h1>URL Shortener</h1>
+    <p class="subtitle">Paste a long link, get a short one, and watch the clicks.</p>
+
+    <div class="card">
+      <form id="form">
+        <input id="url" type="url" placeholder="https://example.com/a/very/long/link" aria-label="Long URL" required>
+        <button id="submit">Shorten</button>
+      </form>
+      <p id="error" role="alert"></p>
+    </div>
+
+    <h2>Your links</h2>
+    <p id="empty" class="empty">No links yet.</p>
+    <ul id="links"></ul>
+  </main>
 
   <script>
+    const form = document.getElementById("form");
+    const input = document.getElementById("url");
+    const submit = document.getElementById("submit");
     const list = document.getElementById("links");
     const error = document.getElementById("error");
-    const rows = new Map();  // short code -> the element showing its count
+    const empty = document.getElementById("empty");
+    const counts = new Map();  // short code -> the element showing its count
 
-    document.getElementById("form").addEventListener("submit", async (event) => {
+    // The browser remembers the last 20 codes; details always come from the API.
+    let codes = JSON.parse(localStorage.getItem("codes") || "[]");
+
+    function element(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      // textContent, never innerHTML: page titles come from other websites.
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    function render(data) {
+      const short = location.origin + "/r/" + data.code;
+      const item = element("li", "card");
+      const link = element("a", "", short);
+      link.href = short;
+      link.target = "_blank";
+      link.rel = "noopener";
+
+      const copy = element("button", "small", "Copy");
+      copy.type = "button";
+      copy.addEventListener("click", async () => {
+        await navigator.clipboard.writeText(short);
+        copy.textContent = "Copied";
+        setTimeout(() => copy.textContent = "Copy", 1500);
+      });
+
+      const count = element("span", "count", "Clicks: " + data.clicks);
+      counts.set(data.code, count);
+      const row = element("div", "row");
+      row.append(count, copy);
+
+      item.append(
+        element("p", "title", data.title || "(no title)"),
+        link,
+        element("p", "long", data.url),
+        row
+      );
+      list.prepend(item);
+      empty.hidden = true;
+    }
+
+    async function stats(code) {
+      const response = await fetch("/api/links/" + code);
+      return response.ok ? response.json() : null;
+    }
+
+    form.addEventListener("submit", async (event) => {
       event.preventDefault();
       error.textContent = "";
-      const response = await fetch("/api/shorten", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: document.getElementById("url").value })
-      });
-      if (!response.ok) {
-        error.textContent = "Could not shorten that link (" + response.status + ")";
-        return;
-      }
-      const data = await response.json();
-
-      // textContent, never innerHTML: page titles come from other websites.
-      const item = document.createElement("li");
-      const link = document.createElement("a");
-      link.href = data.short_path;
-      link.target = "_blank";
-      link.textContent = location.origin + data.short_path;
-      const title = document.createElement("div");
-      title.textContent = data.title || "(no title)";
-      const count = document.createElement("small");
-      count.textContent = "Clicks: 0";
-      item.append(link, title, count);
-      list.prepend(item);
-      rows.set(data.code, count);
-    });
-
-    document.getElementById("refresh").addEventListener("click", async () => {
-      for (const [code, count] of rows) {
-        const response = await fetch("/api/links/" + code);
-        if (response.ok) count.textContent = "Clicks: " + (await response.json()).clicks;
+      submit.disabled = true;
+      submit.textContent = "Shortening...";
+      try {
+        const response = await fetch("/api/shorten", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: input.value })
+        });
+        if (!response.ok) throw new Error(response.status);
+        const { code } = await response.json();
+        render(await stats(code));
+        codes = [...codes, code].slice(-20);
+        localStorage.setItem("codes", JSON.stringify(codes));
+        input.value = "";
+      } catch (failure) {
+        error.textContent = "Could not shorten that link. Please try again.";
+      } finally {
+        submit.disabled = false;
+        submit.textContent = "Shorten";
       }
     });
+
+    // Counts update by themselves every few seconds while the tab is visible.
+    setInterval(async () => {
+      if (document.hidden) return;
+      for (const [code, count] of counts) {
+        const data = await stats(code).catch(() => null);
+        if (data) count.textContent = "Clicks: " + data.clicks;
+      }
+    }, 3000);
+
+    (async () => {
+      for (const code of codes) {
+        const data = await stats(code).catch(() => null);
+        if (data) render(data);
+      }
+    })();
   </script>
 </body>
 </html>

@@ -1,1 +1,17 @@
 # URL Shortener
+
+FastAPI, a Python worker, Redis, PostgreSQL and Nginx.
+
+## Run it (macOS or WSL)
+
+```bash
+bash scripts/install-prerequisites.sh
+docker compose up --build -d
+```
+
+Open http://127.0.0.1:8080
+
+Stop it with `docker compose down`. Add `-v` to also delete the data.
+
+For local use only: the password in `compose.yaml` is a practice value, and title
+fetching is not yet protected against requests to private addresses.

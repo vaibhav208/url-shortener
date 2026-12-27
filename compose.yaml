@@ -1,0 +1,65 @@
+name: url-shortener
+
+# Settings shared by the services that talk to the database and queue.
+# The password is a local practice value, not a real secret.
+x-app-env: &app-env
+  DATABASE_URL: postgresql://app:localdev@db:5432/shortener
+  REDIS_URL: redis://redis:6379/0
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: localdev
+      POSTGRES_DB: shortener
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app", "-d", "shortener"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  # Runs once, creates the tables, then exits.
+  migrate:
+    build: ./api
+    command: ["python", "migrate.py"]
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: ./api
+    environment: *app-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: ./worker
+    environment: *app-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:8080"   # only reachable from this machine
+    depends_on:
+      - api
+
+volumes:
+  db-data:

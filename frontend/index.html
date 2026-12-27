@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>URL Shortener</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
+    input { width: 70%; padding: .5rem; }
+    button { padding: .5rem 1rem; }
+    li { margin: .75rem 0; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>URL Shortener</h1>
+  <form id="form">
+    <input id="url" type="url" placeholder="https://example.com" required>
+    <button>Shorten</button>
+  </form>
+  <p id="error"></p>
+  <ul id="links"></ul>
+  <button id="refresh">Refresh counts</button>
+
+  <script>
+    const list = document.getElementById("links");
+    const error = document.getElementById("error");
+    const rows = new Map();  // short code -> the element showing its count
+
+    document.getElementById("form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      error.textContent = "";
+      const response = await fetch("/api/shorten", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: document.getElementById("url").value })
+      });
+      if (!response.ok) {
+        error.textContent = "Could not shorten that link (" + response.status + ")";
+        return;
+      }
+      const data = await response.json();
+
+      // textContent, never innerHTML: page titles come from other websites.
+      const item = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = data.short_path;
+      link.target = "_blank";
+      link.textContent = location.origin + data.short_path;
+      const title = document.createElement("div");
+      title.textContent = data.title || "(no title)";
+      const count = document.createElement("small");
+      count.textContent = "Clicks: 0";
+      item.append(link, title, count);
+      list.prepend(item);
+      rows.set(data.code, count);
+    });
+
+    document.getElementById("refresh").addEventListener("click", async () => {
+      for (const [code, count] of rows) {
+        const response = await fetch("/api/links/" + code);
+        if (response.ok) count.textContent = "Clicks: " + (await response.json()).clicks;
+      }
+    });
+  </script>
+</body>
+</html>

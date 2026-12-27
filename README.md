@@ -15,3 +15,14 @@ Stop it with `docker compose down`. Add `-v` to also delete the data.
 
 For local use only: the password in `compose.yaml` is a practice value, and title
 fetching is not yet protected against requests to private addresses.
+
+## Verify the application
+
+Compose waits for the API readiness endpoint before starting Nginx. After
+startup run `python3 scripts/test-compose.py`. The test writes a sample link,
+checks its redirect and waits for the worker to count the click.
+
+The sibling config repository deploys this working tree to kind. The manual
+ARM64 workflow is staged for future hosted use. It publishes images and writes
+dev configuration only when manually dispatched on GitHub. It needs a
+CONFIG_REPO_TOKEN secret and registry access. Local testing requires neither.
